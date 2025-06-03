@@ -315,7 +315,7 @@ class UNet(Module):
 
         Args:
             in_channels: int
-                Number of input channels (number of nodes).
+                Number of input channels.
             hidden_channels: List[int]
                 Hidden channels for every level of the U-Net.
             num_time_steps: int
@@ -400,11 +400,10 @@ class UNet(Module):
         return x
 
 
-
 class UNetAdapter(Module):
     """
-    Network that works as an adapter for the U-Net by projecting down the one-hot inputs to lower dimensional embedding
-    space before applying the U-Net.
+    Network that works as an adapter for the U-Net by using low dimensional embeddings (channels) for applying the U-Net
+    on the random walks and later projecting the logits into the space of nodes using a linear layer.
     """
     def __init__(self, hidden_channels: List[int], num_nodes: int, node_embedding_dim: int,
                  num_time_steps: int, time_embedding_dim: int, num_res_blocks: int = 1, kernel_size: int = 3) -> None:
