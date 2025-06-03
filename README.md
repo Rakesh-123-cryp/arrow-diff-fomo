@@ -12,6 +12,8 @@ walk-based diffusion, ARROW-Diff efficiently scales to large graphs, significant
 <img src="./figures/arrow-diff.png" alt="Overview of ARROW-Diff." style="background-color: white; background-size: 100% 100%; background-position: center; background-repeat: no-repeat;">
 Overview of the ARROW-Diff graph generation process.
 
+## Access the Paper
+
 Our paper can be found on [OpenReview](https://openreview.net/forum?id=tSFpsfndE7) and on
 [arXiv](https://arxiv.org/abs/2408.04461).
 
