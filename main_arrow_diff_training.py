@@ -5,6 +5,8 @@ import numpy as np
 import torch
 
 from torch_geometric.data import Data
+from transformers import BertConfig
+from peft import LoraConfig, get_peft_model, TaskType
 # from torch.utils.tensorboard import SummaryWriter
 
 from arrow_diff.data import load_data, train_val_test_split_graph
@@ -12,6 +14,7 @@ from arrow_diff.utils import read_config_file, initialize_logging, save_config_t
 from arrow_diff.positional_encoding import positional_encoding
 from arrow_diff.dm_trainer import DiffusionModelTrainer
 from arrow_diff.unet import UNetAdapter
+from arrow_diff.bert import RwBERT
 
 from arrow_diff.gnn_trainer import GNNTrainer
 from arrow_diff.gcn import GCN
@@ -89,13 +92,25 @@ def main() -> None:
         torch.manual_seed(seed)
 
     # Initialize the model
-    diffusion_model = UNetAdapter(config['diffusion_model']['hidden_channels'], num_nodes,
-                                  config['diffusion_model']['node_embedding_dim'],
-                                  config['dm_training']['num_diffusion_steps'],
-                                  config['diffusion_model']['time_embedding_dim'],
-                                  num_res_blocks=config['diffusion_model']['num_res_blocks'],
-                                  kernel_size=config['diffusion_model']['kernel_size'])
-
+    # diffusion_model = UNetAdapter(config['diffusion_model']['hidden_channels'], num_nodes,
+    #                               config['diffusion_model']['node_embedding_dim'],
+    #                               config['dm_training']['num_diffusion_steps'],
+    #                               config['diffusion_model']['time_embedding_dim'],
+    #                               num_res_blocks=config['diffusion_model']['num_res_blocks'],
+    #                               kernel_size=config['diffusion_model']['kernel_size'])
+    model_id = config['diffusion_model']['model_id']
+    ##LoRA Adapter
+    lora_config = LoraConfig(
+        r=8,                                   # Rank of the update matrices
+        lora_alpha=32,                         # Scaling factor
+        target_modules=["query", "value"],     # Modules to apply LoRA to
+        lora_dropout=0.1,                      # Dropout for LoRA layers
+        bias="none",                           # "none", "all", or "lora_only"
+        task_type=TaskType.SEQ_CLS             # Sequence Classification
+    )
+    
+    diffusion_model = get_peft_model(RwBERT.from_pretrained(model_id, input_emb_dim=config['diffusion_model']['node_embedding_dim']), lora_config)
+    
     logging.info('\n\n\nDiffusion Model Training:')
 
     # Training of the Diffusion Model
