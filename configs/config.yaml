@@ -14,8 +14,7 @@ data:
 
 # Diffusion Model parameters
 diffusion_model:
-  node_embedding_dim: 0 ######## FILL
-  model_id: "google-bert/bert-base-uncased"
+  # model_id: 'google-bert/bert-base-uncased'
   # Hidden channels for every level of the U-Net
   hidden_channels: [64, 128]
   # Dimensionality of the node embeddings

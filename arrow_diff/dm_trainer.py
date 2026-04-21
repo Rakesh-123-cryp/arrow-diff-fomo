@@ -15,6 +15,7 @@ from arrow_diff.time_step_sampler import TimeStepSampler
 
 from arrow_diff.random_walks import sample_random_walks
 
+MAX_BERT_SEQ_LENGTH = 512
 
 class DiffusionModelTrainer:
     """
@@ -142,24 +143,35 @@ class DiffusionModelTrainer:
 
             # Stack the permutations along the batch dimension to a single torch.LongTensor/torch.cuda.LongTensor
             perm = torch.stack(permutations, dim=0)
-
+            # print(perm.shape, perm[0], time_steps[0], time_steps.shape)
+            # return
             # Compute the mask
             mask = perm < time_steps.unsqueeze(1)
 
             # Compute the diffusion by replacing nodes in the random walks for which sigma(< time_steps) with the mask
             nodes = torch.where(mask, random_walks, num_nodes)
-
+            ## TODO: Pad the nodes
+            if walk_length > MAX_BERT_SEQ_LENGTH:
+                nodes = nodes[:, :MAX_BERT_SEQ_LENGTH]
+                mask = mask[:, :MAX_BERT_SEQ_LENGTH]
+            else:
+                padding_length = MAX_BERT_SEQ_LENGTH - walk_length
+                nodes = torch.cat([nodes, (num_nodes+1) * torch.ones((nodes.shape[0], padding_length), dtype=torch.long, device=nodes.device)], dim=1)
+                mask = torch.cat([mask, torch.ones((mask.shape[0], padding_length), dtype=torch.bool, device=mask.device)], dim=1)
+            
+            position_ids = torch.arange(MAX_BERT_SEQ_LENGTH, dtype=torch.long, device=self.device).unsqueeze(0)
+            
             # Zero the gradients of the model parameters
             optimizer.zero_grad()
 
             # Get the model predictions (log-probabilities, shape: (batch_size, walk_length, num_nodes))
             # for all k \in sigma(>= t), independent of the element in the batch,
             # shape: (sum_i |sigma_i(>= t)|, num_nodes), where i is the index of a random walk in the batch
-            log_prob = model(nodes, time_steps)[~mask]
+            log_prob = model(nodes=nodes, time_steps=time_steps, position_ids=position_ids)[~mask]
 
             # This gives the x_k, where k \in sigma(>= t), independent of the element in the batch,
             # shape: (sum_i |sigma_i(>= t)|,), where i is the index of a random walk in the batch
-            x_k = random_walks[~mask]
+            x_k = random_walks[~mask[:, :walk_length]]
 
             # This gives the log-probabilities for all x_k, independent of the element in the batch,
             # shape: (sum_i |sigma_i(>= t)|,), where i is the index of a random walk in the batch
@@ -167,10 +179,10 @@ class DiffusionModelTrainer:
 
             # This gives indices of the elements (random walks) in the batch for x_k,
             # shape: (sum_i |sigma_i(>= t)|,), where i is the index of a random walk in the batch
-            element = torch.where(~mask)[0]
+            element = torch.where(~mask[:, :walk_length])[0]
 
             # This gives sum_{k \in sigma(>= t)} log(p(x_k | x_{sigma(< t)})) for every random walk in the batch
-            log_prob = scatter(log_prob, element)
+            log_prob = scatter(log_prob, element) ## scatter(log_prob, element, dim_size=self.config['batch_size'], reduce='sum')
 
             # Compute the weight for the loss: 1 / (D - t + 1), where D is the walk_length
             loss_weight = 1 / (walk_length - (time_steps + 1) + 1)

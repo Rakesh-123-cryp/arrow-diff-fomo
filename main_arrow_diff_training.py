@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 from torch_geometric.data import Data
-from transformers import BertConfig
+# from transformers import BertConfig
 from peft import LoraConfig, get_peft_model, TaskType
 # from torch.utils.tensorboard import SummaryWriter
 
@@ -71,6 +71,8 @@ def main() -> None:
         # Use positional encodings as node features
         data.x = positional_encoding(torch.arange(num_nodes), config['node_feature_dim'])
 
+    print(data.x.shape)
+
     # Split the edges of the graph into training edges, validation edges and non-edges, and testing edges and
     # non-edges
     train_edge_index, val_edge_index, val_non_edge_index, test_edge_index, test_non_edge_index = \
@@ -98,7 +100,8 @@ def main() -> None:
     #                               config['diffusion_model']['time_embedding_dim'],
     #                               num_res_blocks=config['diffusion_model']['num_res_blocks'],
     #                               kernel_size=config['diffusion_model']['kernel_size'])
-    model_id = config['diffusion_model']['model_id']
+
+    model_id = 'google-bert/bert-base-uncased'
     ##LoRA Adapter
     lora_config = LoraConfig(
         r=8,                                   # Rank of the update matrices
@@ -109,7 +112,10 @@ def main() -> None:
         task_type=TaskType.SEQ_CLS             # Sequence Classification
     )
     
-    diffusion_model = get_peft_model(RwBERT.from_pretrained(model_id, input_emb_dim=config['diffusion_model']['node_embedding_dim']), lora_config)
+    diffusion_model = get_peft_model(RwBERT.from_pretrained(model_id, 
+                                                            input_emb_dim=config['diffusion_model']['node_embedding_dim'], 
+                                                            walk_length=config['dm_training']['random_walks']['walk_length'],
+                                                            vocab=data.x), lora_config)
     
     logging.info('\n\n\nDiffusion Model Training:')
 
@@ -117,6 +123,7 @@ def main() -> None:
     loss_history, mean_likelihood_history_time_steps, first_importance_sampling_epoch = (
         dm_trainer.train(diffusion_model, data_train))
 
+    return
     if writer:
         writer.close()
 
