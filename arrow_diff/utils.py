@@ -52,6 +52,6 @@ def initialize_logging(stream: str, experiment_name: str = 'experiment') -> None
             Name of the experiment, which will be used as the filename for logging if stream is not 'stdout'.
     """
     if stream == 'stdout':
-        logging.basicConfig(handlers=[logging.StreamHandler(sys.stdout)], format='%(message)s', level=logging.INFO)
+        logging.basicConfig(handlers=[logging.StreamHandler(sys.stdout)], format='%(message)s', level=logging.INFO, force=True)
     else:
-        logging.basicConfig(filename=f'{stream}/{experiment_name}.log', format='%(message)s', level=logging.INFO)
+        logging.basicConfig(filename=f'{stream}/{experiment_name}.log', format='%(message)s', level=logging.INFO, force=True)

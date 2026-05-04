@@ -1,0 +1,63 @@
+bert_size: small
+data:
+  dataset: Cora_ML
+  path: ./data/
+dm_training:
+  batch_size: 512
+  curriculum_min_delta: 0.005
+  curriculum_patience: 150
+  extract_embeddings_every: 500
+  grad_clip: 1.0
+  log_every: 25
+  mask_ratio: 1.0
+  num_cycles: 5
+  num_diffusion_steps: 1000
+  num_epochs: 5000
+  random_walks:
+    p: 1.0
+    q: 0.5
+    walk_length: 48
+    walks_per_node: 8
+  t_sampling: low_noise
+  warmup_epochs: 10
+experiment: Cora-ML-hybrid-fm
+fm_training:
+  batch_size: 512
+  beta_alpha: 1.5
+  extract_embeddings_every: 0
+  grad_clip: 1.0
+  log_every: 25
+  mask_ratio: 1.0
+  num_cycles: 5
+  num_epochs: 5000
+  random_walks:
+    p: 1.0
+    q: 0.5
+    walk_length: 48
+    walks_per_node: 8
+  restart_prob: 0.0
+  t_mode: beta
+  walk_resample_every: 5
+  warmup_epochs: 20
+gnn_training:
+  batch_size: 10
+  device: cuda
+  edge_dropout: 0.3
+  fake_edge_ratios:
+  - 0.2
+  - 0.4
+  num_epochs: 1000
+  num_graphs: 1000
+  optimizer:
+    kwargs:
+      lr: 0.001
+      weight_decay: 0.0005
+  patience: 20
+  seed: 149
+graph_generation:
+  device: cuda
+  num_samples: 10
+  num_steps: 5
+mode: train
+seed: 149
+trainer: flow_matching

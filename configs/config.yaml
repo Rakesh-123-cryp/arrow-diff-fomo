@@ -1,20 +1,19 @@
 # Seed for reproducibility: Number (int) or null
+experiment: 'SBM-mask-w_acc'
 seed: &seed 149
-
+bert_size: 'small'   # tiny | mini | small | medium | base
+mode: 'train'
 # If null (= None), use the original node features, otherwise use positional encodings with the given dimensionality
 # as node features (required for 'SBM' dataset)
 node_feature_dim: 64
-
 # Data parameters
 data:
   # Path to the folder that contains the data
   path: './data/'
   # Name of the dataset
   dataset: 'SBM'
-
 # Diffusion Model parameters
 diffusion_model:
-  # model_id: 'google-bert/bert-base-uncased'
   # Hidden channels for every level of the U-Net
   hidden_channels: [64, 128]
   # Dimensionality of the node embeddings
@@ -25,25 +24,26 @@ diffusion_model:
   num_res_blocks: 1
   # Kernel size of the 1D convolution
   kernel_size: 3
-
 # GNN parameters
 gnn:
   # Hidden channels
   hidden_channels: 100
   # Output channels
   out_channels: 10
-
-
 # Training parameters for the Diffusion Model
 dm_training:
+  t_sampling: 'low_noise'
+  num_cycles: 5
+  random_walks:
+    q: 2.0
   # Seed for reproducibility
   seed: *seed
   # Device
   device: 'cuda'
   # Number of epochs
-  num_epochs: 10000
+  num_epochs: 15000
   # Batch size
-  batch_size: 100
+  batch_size: 128
   # Number of loss values for the history of the time step sampler
   num_history_values: 10
   # Time step sampling mode
@@ -55,18 +55,25 @@ dm_training:
       # Learning rate
       lr: 0.001
       # Weight decay
-      weight_decay: 0.0005
+      weight_decay: 0.0001
   # Random walks
   random_walks:
     # Walk length (in terms of nodes) of the random walks (results in walk_length - 1 edges)
-    walk_length: &walk_length 8
+    walk_length: &walk_length 16
     # Control of revisiting a node
     p: 1.0
     # Control between breadth-first search and depth-first search.
     q: 1.0
-  # Number of diffusion time steps
-  num_diffusion_steps: *walk_length
-
+  # FIX: num_diffusion_steps is now decoupled from walk_length.
+  # Previously both were set to 16, so the masking schedule mapped t=15 → 100%
+  # masked (clamped to walk_length-1=15), t=8 → 50% masked, leaving the model
+  # with almost no unmasked context to condition on.
+  # With T=1000 and L=16, a uniformly sampled t gives E[mask_ratio]=0.5 but
+  # the schedule is smooth and the model always has at least 1 visible token
+  # (clamp lower=1) and at most walk_length-1=15 masked (clamp upper).
+  # The time_embeddings table in BertEmbeddings is sized to num_diffusion_steps,
+  # so increasing T here automatically gives it more capacity at no other cost.
+  num_diffusion_steps: 1000
 # Training parameters for the GNN
 gnn_training:
   # Seed for reproducibility
@@ -93,7 +100,6 @@ gnn_training:
       lr: 0.001
       # Weight decay
       weight_decay: 0.0005
-
 # Graph generation parameters
 graph_generation:
   # Device

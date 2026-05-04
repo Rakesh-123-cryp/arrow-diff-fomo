@@ -1,0 +1,189 @@
+experiment: 'Cora-ML-hybrid-fm'
+seed: &seed 149
+bert_size: 'small'
+mode: 'train'
+trainer: 'flow_matching'
+
+data:
+  path: './data/'
+  dataset: 'Cora_ML'
+
+
+fm_training:
+  # ── t-sampling ────────────────────────────────────────────────────────
+  #
+  # 'uniform' : t ~ U[0,1]
+  # 'beta'    : t ~ Beta(beta_alpha, beta_alpha)
+  #   beta_alpha=0.5 - arcsine (up-weights near 0 and 1)
+  #   beta_alpha=1.0 - uniform
+  #   beta_alpha=1.5 - mild bell (recommended: up-weights informative mid-t)
+  #   beta_alpha=2.0 - sharper bell at t=0.5
+  t_mode:     'beta'
+  beta_alpha: 1.5
+ 
+  # ── Noise ─────────────────────────────────────────────────────────────
+  # Pure absorbing (mask_ratio=1.0) is strongly recommended for DFM.
+  # The smooth flow path already provides rich supervision at every t.
+  mask_ratio: 1.0
+ 
+  random_walks:
+    walk_length:    48
+    walks_per_node: 8
+    p:              1.0
+    q:              0.5         # DFS-biased for Cora community structure
+ 
+  restart_prob:        0.0
+  walk_resample_every: 5
+ 
+  # ── Training ──────────────────────────────────────────────────────────
+  # DFM converges faster than diffusion: the loss landscape is smoother
+  # and every batch is fully supervised without curriculum tricks.
+  # 3000-5000 epochs is typically sufficient; extend if needed.
+  num_epochs:    5000
+  batch_size:    512
+  # learning_rate: 3e-4
+  # weight_decay:  1e-2
+  warmup_epochs: 20
+  grad_clip:     1.0
+  num_cycles:    5
+ 
+  extract_embeddings_every: 0
+  log_every:                25
+
+
+dm_training:
+  num_diffusion_steps: 1000
+  mask_ratio: 1.0            # was 1.0 — enables hybrid noise
+
+  random_walks:
+    walk_length: 48          # was 16
+    walks_per_node: 8        # was 4
+    p: 1.0
+    q: 0.5                   # DFS-biased for Cora's community structure
+
+  num_epochs: 5000
+  batch_size: 512            # larger = more gradient signal per step
+  # learning_rate: 3e-4
+  # weight_decay: 1e-2
+  warmup_epochs: 10
+  grad_clip: 1.0
+  num_cycles: 5
+
+  # Curriculum: starts low_noise, switches to uniform on plateau
+  t_sampling: 'low_noise'    # initial mode; overridden by curriculum
+  curriculum_patience: 150   # epochs without 0.2% improvement → switch
+  curriculum_min_delta: 0.005
+
+  extract_embeddings_every: 500
+  log_every: 25
+  
+# # Seed for reproducibility: Number (int) or null
+# experiment: 'Cora-ML-mask'
+# seed: &seed 149
+# bert_size: 'small'   # tiny | mini | small | medium | base
+# mode: 'train'
+# # If null (= None), use the original node features, otherwise use positional encodings with the given dimensionality
+# # as node features (required for 'SBM' dataset)
+# node_feature_dim: 64
+# # Data parameters
+# data:
+#   # Path to the folder that contains the data
+#   path: './data/'
+#   # Name of the dataset
+#   dataset: 'Cora_ML'
+# # Diffusion Model parameters
+# diffusion_model:
+#   # Hidden channels for every level of the U-Net
+#   hidden_channels: [64, 128]
+#   # Dimensionality of the node embeddings
+#   node_embedding_dim: 64
+#   # Dimensionality of the time step embeddings
+#   time_embedding_dim: 64
+#   # Number of residual blocks in a row inside ContractingBlock and ExpansiveBlock
+#   num_res_blocks: 1
+#   # Kernel size of the 1D convolution
+#   kernel_size: 3
+# # GNN parameters
+# gnn:
+#   # Hidden channels
+#   hidden_channels: 100
+#   # Output channels
+#   out_channels: 10
+# # Training parameters for the Diffusion Model
+# dm_training:
+#   t_sampling: 'low_noise'
+#   num_cycles: 7
+#   random_walks:
+#     q: 0.5
+#   # Seed for reproducibility
+#   seed: *seed
+#   # Device
+#   device: 'cuda'
+#   # Number of epochs
+#   num_epochs: 15000
+#   # Batch size
+#   batch_size: 128
+#   # Number of loss values for the history of the time step sampler
+#   num_history_values: 10
+#   # Time step sampling mode
+#   time_step_sampling: 'uniform'
+#   # Optimizer
+#   optimizer:
+#     # Optimizer parameters
+#     kwargs:
+#       # Learning rate
+#       lr: 0.001
+#       # Weight decay
+#       weight_decay: 0.0001
+#   # Random walks
+#   random_walks:
+#     # Walk length (in terms of nodes) of the random walks (results in walk_length - 1 edges)
+#     walk_length: &walk_length 48
+#     # Control of revisiting a node
+#     p: 1.0
+#     # Control between breadth-first search and depth-first search.
+#     q: 1.0
+#   # FIX: num_diffusion_steps is now decoupled from walk_length.
+#   # Previously both were set to 16, so the masking schedule mapped t=15 → 100%
+#   # masked (clamped to walk_length-1=15), t=8 → 50% masked, leaving the model
+#   # with almost no unmasked context to condition on.
+#   # With T=1000 and L=16, a uniformly sampled t gives E[mask_ratio]=0.5 but
+#   # the schedule is smooth and the model always has at least 1 visible token
+#   # (clamp lower=1) and at most walk_length-1=15 masked (clamp upper).
+#   # The time_embeddings table in BertEmbeddings is sized to num_diffusion_steps,
+#   # so increasing T here automatically gives it more capacity at no other cost.
+#   num_diffusion_steps: 1000
+# Training parameters for the GNN
+gnn_training:
+  # Seed for reproducibility
+  seed: *seed
+  # Device
+  device: 'cuda'
+  # Number of graphs to use for training and validation
+  num_graphs: 1000
+  # Batch size
+  batch_size: 10
+  # Probability of edge dropout to remove edges from the original graph
+  edge_dropout: 0.3
+  # Lower and upper percentage of fake edges in a perturbed graph w.r.t. the valid edges
+  fake_edge_ratios: [0.2, 0.4]
+  # Number of training epochs
+  num_epochs: 1000
+  # Patience for early stopping
+  patience: 20
+  # Optimizer
+  optimizer:
+    # Optimizer parameters
+    kwargs:
+      # Learning rate
+      lr: 0.001
+      # Weight decay
+      weight_decay: 0.0005
+# Graph generation parameters
+graph_generation:
+  # Device
+  device: 'cuda'
+  # Number of graphs to sample for the evaluation
+  num_samples: 10
+  # Number of steps in which to generate a graph
+  num_steps: 5
